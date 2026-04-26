@@ -1,0 +1,1376 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>鲁滨逊荒野求生 - 二次元像素风</title>
+  <style>
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #1a1a2e;
+  position: fixed;
+}
+
+#gameContainer {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  max-width: 100vw;
+  max-height: 100vh;
+}
+
+#gameCanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  image-rendering: -moz-crisp-edges;
+  image-rendering: crisp-edges;
+  background: #000;
+}
+
+  </style>
+</head>
+<body>
+  <div id="gameContainer">
+    <canvas id="gameCanvas"></canvas>
+  </div>
+  
+  <script>
+// 游戏配置 - 二次元像素风
+
+// 屏幕尺寸（动态计算）
+const CANVAS_WIDTH = Math.min(window.innerWidth, 480);
+const CANVAS_HEIGHT = window.innerHeight;
+
+// 瓦片
+const TILE_SIZE = 48;
+const MAP_WIDTH = 50;
+const MAP_HEIGHT = 38;
+
+// 帧率
+const FPS = 60;
+const TITLE = "鲁滨逊荒野求生";
+
+// 颜色 - 二次元多巴胺配色
+const WHITE = [255, 255, 255];
+const BLACK = [30, 20, 40];
+const RED = [255, 95, 110];
+const GREEN = [100, 220, 140];
+const BLUE = [100, 180, 255];
+const YELLOW = [255, 230, 80];
+const BROWN = [180, 130, 80];
+const DARK_BROWN = [130, 85, 50];
+const LIGHT_BROWN = [220, 185, 140];
+const SAND = [255, 235, 190];
+const DARK_GREEN = [50, 160, 80];
+const LIGHT_GREEN = [160, 240, 160];
+const DARK_BLUE = [60, 100, 200];
+const LIGHT_BLUE = [170, 220, 255];
+const GREY = [180, 180, 195];
+const DARK_GREY = [100, 95, 115];
+const SKIN_LIGHT = [255, 220, 195];
+const SKIN_DARK = [200, 155, 110];
+const ORANGE = [255, 170, 60];
+const PURPLE = [180, 130, 255];
+
+// 二次元特有色调
+const PINK = [255, 150, 180];
+const CORAL = [255, 130, 120];
+const CYAN = [100, 230, 230];
+const LAVENDER = [200, 175, 255];
+const LIME = [190, 255, 100];
+const PEACH = [255, 200, 170];
+const MINT = [170, 245, 210];
+const SKY = [135, 206, 250];
+const ROSE = [255, 110, 160];
+const GOLD = [255, 215, 70];
+const CREAM = [255, 250, 230];
+
+// 兼容旧引用
+const AMBER = GOLD;
+const BLOOD_RED = CORAL;
+
+// 地形类型
+const TERRAIN_WATER = 0;
+const TERRAIN_SAND = 1;
+const TERRAIN_GRASS = 2;
+const TERRAIN_FOREST = 3;
+const TERRAIN_ROCK = 4;
+const TERRAIN_RIVER = 5;
+
+// 游戏状态
+const STATE_MENU = 0;
+const STATE_PLAYING = 1;
+const STATE_PAUSED = 2;
+const STATE_VICTORY = 3;
+const STATE_GAMEOVER = 4;
+
+// 玩家属性
+const PLAYER_SPEED = 3;
+const PLAYER_MAX_HP = 100;
+const PLAYER_MAX_HUNGER = 100;
+const PLAYER_MAX_THIRST = 100;
+const HUNGER_DECAY_RATE = 0.02;
+const THIRST_DECAY_RATE = 0.03;
+const STORM_DAMAGE_RATE = 0.1;
+
+// 游戏时间 (1 游戏天 = 60秒)
+const DAY_LENGTH = 60 * FPS;
+
+// 物品类型
+const ITEM_FOOD = "food";
+const ITEM_MATERIAL = "material";
+const ITEM_TOOL = "tool";
+const ITEM_EQUIPMENT = "equipment";
+const ITEM_BUILDING = "building";
+
+// 物品ID
+const ITEM_WOOD = "wood";
+const ITEM_STONE = "stone";
+const ITEM_VINE = "vine";
+const ITEM_GRAPE = "grape";
+const ITEM_RAISIN = "raisin";
+const ITEM_TURTLE_EGG = "turtle_egg";
+const ITEM_GOAT_MEAT = "goat_meat";
+const ITEM_GOAT_SKIN = "goat_skin";
+const ITEM_STONE_AXE = "stone_axe";
+const ITEM_SPEAR = "spear";
+const ITEM_GOAT_COAT = "goat_coat";
+const ITEM_RAFT = "raft";
+const ITEM_DRYING_RACK = "drying_rack";
+const ITEM_SHELTER = "shelter";
+const ITEM_FENCE = "fence";
+
+// 物品信息
+const ITEMS_INFO = {
+  [ITEM_WOOD]: ["木头", ITEM_MATERIAL, 20, "基础建筑材料"],
+  [ITEM_STONE]: ["石块", ITEM_MATERIAL, 20, "坚硬的石头"],
+  [ITEM_VINE]: ["藤蔓", ITEM_MATERIAL, 20, "柔韧的藤蔓"],
+  [ITEM_GRAPE]: ["葡萄", ITEM_FOOD, 10, "新鲜葡萄，可晾晒"],
+  [ITEM_RAISIN]: ["葡萄干", ITEM_FOOD, 10, "晾晒后的葡萄干，恢复饥饿"],
+  [ITEM_TURTLE_EGG]: ["海龟蛋", ITEM_FOOD, 10, "营养丰富的海龟蛋"],
+  [ITEM_GOAT_MEAT]: ["羊肉", ITEM_FOOD, 10, "新鲜羊肉，恢复大量饥饿"],
+  [ITEM_GOAT_SKIN]: ["羊皮", ITEM_MATERIAL, 10, "可用于制作衣物和筏"],
+  [ITEM_STONE_AXE]: ["石斧", ITEM_TOOL, 1, "提高采集效率，可作武器"],
+  [ITEM_SPEAR]: ["长矛", ITEM_TOOL, 1, "强力武器，可远程投掷"],
+  [ITEM_GOAT_COAT]: ["羊皮衣", ITEM_EQUIPMENT, 1, "抵抗暴风雨的伤害"],
+  [ITEM_RAFT]: ["羊皮筏", ITEM_BUILDING, 1, "逃离荒岛的希望！"],
+  [ITEM_DRYING_RACK]: ["晾晒架", ITEM_BUILDING, 1, "晾晒葡萄制作葡萄干"],
+  [ITEM_SHELTER]: ["窝棚", ITEM_BUILDING, 1, "暴风雨时提供庇护"],
+  [ITEM_FENCE]: ["围栏", ITEM_BUILDING, 1, "圈养山羊"],
+};
+
+// 食物恢复量
+const FOOD_RESTORE = {
+  [ITEM_GRAPE]: [10, 5],
+  [ITEM_RAISIN]: [20, 0],
+  [ITEM_TURTLE_EGG]: [25, 5],
+  [ITEM_GOAT_MEAT]: [35, 0],
+};
+
+// 武器伤害
+const WEAPON_DAMAGE = {
+  "fist": 5,
+  [ITEM_STONE_AXE]: 15,
+  [ITEM_SPEAR]: 25,
+};
+
+// 合成配方
+const RECIPES = {
+  [ITEM_STONE_AXE]: {[ITEM_WOOD]: 2, [ITEM_STONE]: 1},
+  [ITEM_SPEAR]: {[ITEM_WOOD]: 3, [ITEM_STONE]: 1},
+  [ITEM_DRYING_RACK]: {[ITEM_WOOD]: 4, [ITEM_VINE]: 2},
+  [ITEM_SHELTER]: {[ITEM_WOOD]: 8, [ITEM_VINE]: 4},
+  [ITEM_FENCE]: {[ITEM_WOOD]: 6},
+  [ITEM_GOAT_COAT]: {[ITEM_GOAT_SKIN]: 3},
+  [ITEM_RAFT]: {[ITEM_WOOD]: 10, [ITEM_GOAT_SKIN]: 5, [ITEM_VINE]: 6},
+};
+
+// 资源类型
+const RES_TREE = "tree";
+const RES_ROCK = "rock";
+const RES_GRAPE_VINE = "grape_vine";
+const RES_TURTLE = "turtle";
+const RES_GOAT = "goat";
+const RES_SHIPWRECK = "shipwreck";
+const RES_WATER_SOURCE = "water_source";
+
+// 天气
+const WEATHER_SUNNY = "sunny";
+const WEATHER_CLOUDY = "cloudy";
+const WEATHER_STORM = "storm";
+
+// Canvas 渲染器 - 二次元像素风
+
+class SpriteRenderer {
+  constructor() {
+    this.cache = {};
+  }
+
+  get(name, size = TILE_SIZE) {
+    const key = `${name}_${size}`;
+    if (!this.cache[key]) {
+      this.cache[key] = this.create(name, size);
+    }
+    return this.cache[key];
+  }
+
+  create(name, size) {
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    
+    const method = this[`draw_${name}`];
+    if (method) {
+      method.call(this, ctx, size);
+    } else {
+      ctx.fillStyle = `rgb(${PURPLE.join(',')})`;
+      ctx.fillRect(0, 0, size, size);
+    }
+    
+    return canvas;
+  }
+
+  vary(color, amount = 15) {
+    const r = Math.max(0, Math.min(255, color[0] + (Math.random() * amount * 2 - amount)));
+    const g = Math.max(0, Math.min(255, color[1] + (Math.random() * amount * 2 - amount)));
+    const b = Math.max(0, Math.min(255, color[2] + (Math.random() * amount * 2 - amount)));
+    return [r, g, b];
+  }
+
+  draw_water(ctx, s) {
+    ctx.fillStyle = `rgb(${[80, 170, 255].join(',')})`;
+    ctx.fillRect(0, 0, s, s);
+    
+    // 波纹
+    for (let i = 0; i < 6; i++) {
+      const y = Math.random() * s;
+      ctx.strokeStyle = `rgb(${[130, 210, 255].join(',')})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(Math.random() * s, y);
+      ctx.lineTo(Math.random() * s + 8, y);
+      ctx.stroke();
+    }
+  }
+
+  draw_sand(ctx, s) {
+    ctx.fillStyle = `rgb(${SAND.join(',')})`;
+    ctx.fillRect(0, 0, s, s);
+    
+    // 沙粒纹理
+    for (let i = 0; i < 8; i++) {
+      ctx.fillStyle = `rgb(${this.vary(SAND, 8).join(',')})`;
+      ctx.fillRect(Math.random() * s, Math.random() * s, 1, 1);
+    }
+  }
+
+  draw_grass(ctx, s) {
+    ctx.fillStyle = `rgb(${[110, 210, 120].join(',')})`;
+    ctx.fillRect(0, 0, s, s);
+    
+    // 色块
+    for (let i = 0; i < 8; i++) {
+      ctx.fillStyle = `rgb(${this.vary([110, 210, 120], 12).join(',')})`;
+      ctx.fillRect(Math.random() * s, Math.random() * s, 4, 4);
+    }
+  }
+
+  draw_forest(ctx, s) {
+    ctx.fillStyle = `rgb(${[60, 175, 90].join(',')})`;
+    ctx.fillRect(0, 0, s, s);
+    
+    // 树木阴影
+    for (let i = 0; i < 10; i++) {
+      ctx.fillStyle = `rgb(${this.vary([60, 175, 90], 15).join(',')})`;
+      ctx.beginPath();
+      ctx.arc(Math.random() * s, Math.random() * s, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  draw_rock_tile(ctx, s) {
+    ctx.fillStyle = `rgb(${[170, 175, 195].join(',')})`;
+    ctx.fillRect(0, 0, s, s);
+    
+    for (let i = 0; i < 8; i++) {
+      ctx.fillStyle = `rgb(${this.vary([170, 175, 195], 10).join(',')})`;
+      ctx.fillRect(Math.random() * s, Math.random() * s, 6, 5);
+    }
+  }
+
+  draw_river(ctx, s) {
+    ctx.fillStyle = `rgb(${[90, 185, 240].join(',')})`;
+    ctx.fillRect(0, 0, s, s);
+    
+    for (let i = 0; i < 4; i++) {
+      ctx.strokeStyle = `rgb(${[145, 220, 255].join(',')})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(Math.random() * s, Math.random() * s);
+      ctx.lineTo(Math.random() * s + 10, Math.random() * s);
+      ctx.stroke();
+    }
+  }
+
+  draw_robinson(ctx, s) {
+    const cx = s / 2;
+    
+    // 阴影
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+    ctx.beginPath();
+    ctx.ellipse(cx, s - 4, 8, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // 鞋子
+    ctx.fillStyle = `rgb(${BROWN.join(',')})`;
+    ctx.fillRect(cx - 8, s - 8, 7, 8);
+    ctx.fillRect(cx + 1, s - 8, 7, 8);
+    
+    // 裤子
+    ctx.fillStyle = `rgb(${BLUE.join(',')})`;
+    ctx.fillRect(cx - 8, s/2 + 2, 7, s/4);
+    ctx.fillRect(cx + 1, s/2 + 2, 7, s/4);
+    
+    // 上衣
+    ctx.fillStyle = `rgb(${[100, 210, 140].join(',')})`;
+    ctx.fillRect(cx - 9, s/3 - 2, 18, s/4 + 4);
+    
+    // 头部
+    ctx.fillStyle = `rgb(${SKIN_LIGHT.join(',')})`;
+    ctx.beginPath();
+    ctx.arc(cx, s/4 - 2, s/4 + 2, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // 腮红
+    ctx.fillStyle = `rgb(${[255, 180, 170].join(',')})`;
+    ctx.beginPath();
+    ctx.arc(cx - 6, s/4 + 2, 3, 0, Math.PI * 2);
+    ctx.arc(cx + 6, s/4 + 2, 3, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // 头发
+    ctx.fillStyle = `rgb(${[160, 100, 60].join(',')})`;
+    ctx.beginPath();
+    ctx.arc(cx, s/4 - 5, s/4 + 2, Math.PI, Math.PI * 2);
+    ctx.fill();
+    
+    // 眼睛
+    ctx.fillStyle = WHITE;
+    ctx.beginPath();
+    ctx.arc(cx - 5, s/4 - 2, 4, 0, Math.PI * 2);
+    ctx.arc(cx + 5, s/4 - 2, 4, 0, Math.PI * 2);
+    ctx.fill();
+    
+    ctx.fillStyle = [50, 40, 30];
+    ctx.beginPath();
+    ctx.arc(cx - 4, s/4 - 2, 3, 0, Math.PI * 2);
+    ctx.arc(cx + 6, s/4 - 2, 3, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // 眼睛高光
+    ctx.fillStyle = WHITE;
+    ctx.beginPath();
+    ctx.arc(cx - 3, s/4 - 3, 1, 0, Math.PI * 2);
+    ctx.arc(cx + 7, s/4 - 3, 1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  draw_friday(ctx, s) {
+    const cx = s / 2;
+    
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+    ctx.beginPath();
+    ctx.ellipse(cx, s - 4, 8, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    
+    ctx.fillStyle = `rgb(${DARK_BROWN.join(',')})`;
+    ctx.fillRect(cx - 8, s - 8, 7, 8);
+    ctx.fillRect(cx + 1, s - 8, 7, 8);
+    
+    ctx.fillStyle = `rgb(${PURPLE.join(',')})`;
+    ctx.fillRect(cx - 8, s/2 + 2, 7, s/4);
+    ctx.fillRect(cx + 1, s/2 + 2, 7, s/4);
+    
+    ctx.fillStyle = `rgb(${ORANGE.join(',')})`;
+    ctx.fillRect(cx - 9, s/3 - 2, 18, s/4 + 4);
+    
+    ctx.fillStyle = `rgb(${SKIN_DARK.join(',')})`;
+    ctx.beginPath();
+    ctx.arc(cx, s/4 - 2, s/4 + 2, 0, Math.PI * 2);
+    ctx.fill();
+    
+    ctx.fillStyle = `rgb(${[230, 150, 120].join(',')})`;
+    ctx.beginPath();
+    ctx.arc(cx - 6, s/4 + 2, 3, 0, Math.PI * 2);
+    ctx.arc(cx + 6, s/4 + 2, 3, 0, Math.PI * 2);
+    ctx.fill();
+    
+    ctx.fillStyle = `rgb(${[50, 35, 25].join(',')})`;
+    ctx.beginPath();
+    ctx.arc(cx, s/4 - 5, s/4 + 3, Math.PI, Math.PI * 2);
+    ctx.fill();
+    
+    ctx.fillStyle = WHITE;
+    ctx.beginPath();
+    ctx.arc(cx - 5, s/4 - 2, 4, 0, Math.PI * 2);
+    ctx.arc(cx + 5, s/4 - 2, 4, 0, Math.PI * 2);
+    ctx.fill();
+    
+    ctx.fillStyle = [40, 30, 20];
+    ctx.beginPath();
+    ctx.arc(cx - 4, s/4 - 2, 3, 0, Math.PI * 2);
+    ctx.arc(cx + 6, s/4 - 2, 3, 0, Math.PI * 2);
+    ctx.fill();
+    
+    ctx.fillStyle = WHITE;
+    ctx.beginPath();
+    ctx.arc(cx - 3, s/4 - 3, 1, 0, Math.PI * 2);
+    ctx.arc(cx + 7, s/4 - 3, 1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+// 触控输入系统 - 手机虚拟控制器
+
+class VirtualButton {
+  constructor(x, y, size, label, color, shape = 'circle') {
+    this.x = x;
+    this.y = y;
+    this.size = size;
+    this.label = label;
+    this.color = color;
+    this.shape = shape;
+    this.pressed = false;
+  }
+
+  draw(ctx) {
+    ctx.save();
+    if (this.shape === 'circle') {
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.size / 2, 0, Math.PI * 2);
+      ctx.fillStyle = this.pressed ? 
+        `rgba(${this.color[0]}, ${this.color[1]}, ${this.color[2]}, 0.8)` :
+        `rgba(${this.color[0]}, ${this.color[1]}, ${this.color[2]}, 0.5)`;
+      ctx.fill();
+      ctx.strokeStyle = `rgba(${this.color[0]}, ${this.color[1]}, ${this.color[2]}, 0.9)`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    } else {
+      const half = this.size / 2;
+      ctx.fillStyle = this.pressed ?
+        `rgba(${this.color[0]}, ${this.color[1]}, ${this.color[2]}, 0.8)` :
+        `rgba(${this.color[0]}, ${this.color[1]}, ${this.color[2]}, 0.5)`;
+      ctx.fillRect(this.x - half, this.y - half, this.size, this.size);
+      ctx.strokeStyle = `rgba(${this.color[0]}, ${this.color[1]}, ${this.color[2]}, 0.9)`;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(this.x - half, this.y - half, this.size, this.size);
+    }
+    
+    ctx.fillStyle = WHITE;
+    ctx.font = `bold ${this.size * 0.35}px Arial`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(this.label, this.x, this.y);
+    ctx.restore();
+  }
+
+  isPressed(tx, ty) {
+    if (this.shape === 'circle') {
+      const dist = Math.sqrt((tx - this.x) ** 2 + (ty - this.y) ** 2);
+      return dist <= this.size / 2;
+    } else {
+      return tx >= this.x - this.size/2 && tx <= this.x + this.size/2 &&
+             ty >= this.y - this.size/2 && ty <= this.y + this.size/2;
+    }
+  }
+}
+
+class Input {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.buttons = {};
+    this.activeTouches = {};
+    this.directionKeys = { up: false, down: false, left: false, right: false };
+    this.actionKeys = {};
+    
+    this.initVirtualControls();
+    this.initTouchEvents();
+  }
+
+  initVirtualControls() {
+    const btnSize = 55;
+    const padding = 15;
+    
+    // 虚拟方向键（左下角）
+    const dpadX = padding + btnSize;
+    const dpadY = CANVAS_HEIGHT - padding - btnSize;
+    const spacing = btnSize + 5;
+    
+    this.buttons.up = new VirtualButton(dpadX, dpadY - spacing, btnSize, '↑', LIGHT_BLUE);
+    this.buttons.down = new VirtualButton(dpadX, dpadY + spacing, btnSize, '↓', LIGHT_BLUE);
+    this.buttons.left = new VirtualButton(dpadX - spacing, dpadY, btnSize, '←', LIGHT_BLUE);
+    this.buttons.right = new VirtualButton(dpadX + spacing, dpadY, btnSize, '→', LIGHT_BLUE);
+    
+    // 功能按钮（右侧）
+    const actionX = CANVAS_WIDTH - padding - btnSize;
+    const actionY = CANVAS_HEIGHT - padding - btnSize;
+    
+    this.buttons.attack = new VirtualButton(actionX, actionY - spacing, btnSize, '⚔', CORAL);
+    this.buttons.interact = new VirtualButton(actionX - spacing * 0.8, actionY, btnSize, 'E', GREEN);
+    this.buttons.inventory = new VirtualButton(actionX, actionY, btnSize, '🎒', PURPLE, 'square');
+    this.buttons.craft = new VirtualButton(actionX + spacing * 0.8, actionY, btnSize, '🔨', BLUE, 'square');
+    this.buttons.place = new VirtualButton(actionX, actionY + spacing * 0.8, btnSize, 'F', ORANGE, 'square');
+    
+    // 暂停按钮（右上角）
+    this.buttons.pause = new VirtualButton(CANVAS_WIDTH - 30, 30, 40, '⏸', GREY, 'square');
+  }
+
+  initTouchEvents() {
+    this.canvas.addEventListener('touchstart', (e) => this.handleTouch(e), {passive: false});
+    this.canvas.addEventListener('touchmove', (e) => this.handleTouch(e), {passive: false});
+    this.canvas.addEventListener('touchend', (e) => this.handleTouchEnd(e), {passive: false});
+    this.canvas.addEventListener('touchcancel', (e) => this.handleTouchEnd(e), {passive: false});
+    
+    // 防止默认行为
+    e => e.preventDefault();
+  }
+
+  handleTouch(e) {
+    e.preventDefault();
+    
+    // 重置所有按钮状态
+    Object.values(this.buttons).forEach(btn => btn.pressed = false);
+    this.directionKeys = { up: false, down: false, left: false, right: false };
+    this.actionKeys = {};
+    
+    const rect = this.canvas.getBoundingClientRect();
+    const scaleX = this.canvas.width / rect.width;
+    const scaleY = this.canvas.height / rect.height;
+    
+    for (let i = 0; i < e.touches.length; i++) {
+      const touch = e.touches[i];
+      const tx = (touch.clientX - rect.left) * scaleX;
+      const ty = (touch.clientY - rect.top) * scaleY;
+      
+      // 检查是否按下虚拟按钮
+      for (const [key, btn] of Object.entries(this.buttons)) {
+        if (btn.isPressed(tx, ty)) {
+          btn.pressed = true;
+          if (key === 'up') this.directionKeys.up = true;
+          else if (key === 'down') this.directionKeys.down = true;
+          else if (key === 'left') this.directionKeys.left = true;
+          else if (key === 'right') this.directionKeys.right = true;
+          else this.actionKeys[key] = true;
+        }
+      }
+    }
+  }
+
+  handleTouchEnd(e) {
+    e.preventDefault();
+    
+    // 重置所有按钮
+    Object.values(this.buttons).forEach(btn => btn.pressed = false);
+    this.directionKeys = { up: false, down: false, left: false, right: false };
+    this.actionKeys = {};
+    
+    // 重新检测剩余的触摸点
+    const rect = this.canvas.getBoundingClientRect();
+    const scaleX = this.canvas.width / rect.width;
+    const scaleY = this.canvas.height / rect.height;
+    
+    for (let i = 0; i < e.touches.length; i++) {
+      const touch = e.touches[i];
+      const tx = (touch.clientX - rect.left) * scaleX;
+      const ty = (touch.clientY - rect.top) * scaleY;
+      
+      for (const [key, btn] of Object.entries(this.buttons)) {
+        if (btn.isPressed(tx, ty)) {
+          btn.pressed = true;
+          if (key === 'up') this.directionKeys.up = true;
+          else if (key === 'down') this.directionKeys.down = true;
+          else if (key === 'left') this.directionKeys.left = true;
+          else if (key === 'right') this.directionKeys.right = true;
+          else this.actionKeys[key] = true;
+        }
+      }
+    }
+  }
+
+  drawVirtualControls(ctx) {
+    for (const btn of Object.values(this.buttons)) {
+      btn.draw(ctx);
+    }
+  }
+}
+
+// 摄像机系统
+class Camera {
+  constructor() {
+    this.x = 0;
+    this.y = 0;
+    this.width = CANVAS_WIDTH;
+    this.height = CANVAS_HEIGHT;
+  }
+
+  update(targets) {
+    if (!targets || targets.length === 0) return;
+    
+    let tx, ty;
+    if (targets.length === 1) {
+      tx = targets[0].x;
+      ty = targets[0].y;
+    } else {
+      tx = targets.reduce((sum, t) => sum + t.x, 0) / targets.length;
+      ty = targets.reduce((sum, t) => sum + t.y, 0) / targets.length;
+    }
+
+    this.x = tx - this.width / 2;
+    this.y = ty - this.height / 2;
+
+    const maxX = MAP_WIDTH * TILE_SIZE - this.width;
+    const maxY = MAP_HEIGHT * TILE_SIZE - this.height;
+    this.x = Math.max(0, Math.min(this.x, maxX));
+    this.y = Math.max(0, Math.min(this.y, maxY));
+  }
+
+  apply(x, y) {
+    return [x - this.x, y - this.y];
+  }
+}
+
+// 世界地图生成
+class World {
+  constructor(renderer) {
+    this.renderer = renderer;
+    this.tiles = Array(MAP_HEIGHT).fill(null).map(() => Array(MAP_WIDTH).fill(TERRAIN_WATER));
+    this.resourceSpawns = [];
+    this.shipwreckPos = null;
+    this.waterSources = [];
+    this.generate();
+  }
+
+  generate() {
+    const cx = MAP_WIDTH / 2;
+    const cy = MAP_HEIGHT / 2;
+
+    for (let y = 0; y < MAP_HEIGHT; y++) {
+      for (let x = 0; x < MAP_WIDTH; x++) {
+        const dx = (x - cx) / (MAP_WIDTH * 0.38);
+        const dy = (y - cy) / (MAP_HEIGHT * 0.38);
+        const noise = 0.15 * Math.sin(x * 0.5) * Math.cos(y * 0.7);
+        const dist = Math.sqrt(dx * dx + dy * dy + noise);
+
+        if (dist >= 1.0) {
+          this.tiles[y][x] = TERRAIN_WATER;
+        } else if (dist > 0.85) {
+          this.tiles[y][x] = TERRAIN_SAND;
+        } else if (dist > 0.6) {
+          this.tiles[y][x] = TERRAIN_GRASS;
+        } else if (dist > 0.35) {
+          this.tiles[y][x] = TERRAIN_FOREST;
+        } else {
+          this.tiles[y][x] = Math.random() < 0.15 ? TERRAIN_ROCK : TERRAIN_FOREST;
+        }
+      }
+    }
+
+    this.shipwreckPos = [15 * TILE_SIZE, cy * TILE_SIZE];
+    this.waterSources.push([cx * TILE_SIZE, (cy + 5) * TILE_SIZE]);
+  }
+
+  isWalkable(px, py) {
+    const tx = Math.floor(px / TILE_SIZE);
+    const ty = Math.floor(py / TILE_SIZE);
+    if (tx < 0 || tx >= MAP_WIDTH || ty < 0 || ty >= MAP_HEIGHT) return false;
+    return this.tiles[ty][tx] !== TERRAIN_WATER;
+  }
+
+  getTerrainAt(px, py) {
+    const tx = Math.floor(px / TILE_SIZE);
+    const ty = Math.floor(py / TILE_SIZE);
+    if (tx < 0 || tx >= MAP_WIDTH || ty < 0 || ty >= MAP_HEIGHT) return TERRAIN_WATER;
+    return this.tiles[ty][tx];
+  }
+
+  draw(ctx, camera) {
+    const startTX = Math.max(0, Math.floor(camera.x / TILE_SIZE));
+    const startTY = Math.max(0, Math.floor(camera.y / TILE_SIZE));
+    const endTX = Math.min(MAP_WIDTH, Math.ceil((camera.x + camera.width) / TILE_SIZE) + 1);
+    const endTY = Math.min(MAP_HEIGHT, Math.ceil((camera.y + camera.height) / TILE_SIZE) + 1);
+
+    const terrainSprites = {
+      [TERRAIN_WATER]: 'water',
+      [TERRAIN_SAND]: 'sand',
+      [TERRAIN_GRASS]: 'grass',
+      [TERRAIN_FOREST]: 'forest',
+      [TERRAIN_ROCK]: 'rock_tile',
+      [TERRAIN_RIVER]: 'river',
+    };
+
+    for (let y = startTY; y < endTY; y++) {
+      for (let x = startTX; x < endTX; x++) {
+        const terrain = this.tiles[y][x];
+        const spriteName = terrainSprites[terrain] || 'grass';
+        const sprite = this.renderer.get(spriteName);
+        const [sx, sy] = camera.apply(x * TILE_SIZE, y * TILE_SIZE);
+        ctx.drawImage(sprite, sx, sy);
+      }
+    }
+  }
+}
+
+// 玩家系统
+class Player {
+  constructor(x, y, playerId = 1, renderer) {
+    this.x = x;
+    this.y = y;
+    this.playerId = playerId;
+    this.renderer = renderer;
+    this.width = TILE_SIZE;
+    this.height = TILE_SIZE;
+    this.speed = PLAYER_SPEED;
+    
+    this.hp = PLAYER_MAX_HP;
+    this.hunger = PLAYER_MAX_HUNGER;
+    this.thirst = PLAYER_MAX_THIRST;
+    
+    this.weapon = null;
+    this.wearingCoat = false;
+    this.inventory = new Inventory(16);
+    
+    this.alive = true;
+    this.facing = 'down';
+    this.actionCooldown = 0;
+  }
+
+  get name() {
+    return this.playerId === 1 ? '鲁滨逊' : '星期五';
+  }
+
+  update(world, input) {
+    if (!this.alive) return;
+
+    let dx = 0, dy = 0;
+    if (input.directionKeys.up) { dy = -1; this.facing = 'up'; }
+    if (input.directionKeys.down) { dy = 1; this.facing = 'down'; }
+    if (input.directionKeys.left) { dx = -1; this.facing = 'left'; }
+    if (input.directionKeys.right) { dx = 1; this.facing = 'right'; }
+
+    if (dx !== 0 && dy !== 0) {
+      dx *= 0.707;
+      dy *= 0.707;
+    }
+
+    const newX = this.x + dx * this.speed;
+    const newY = this.y + dy * this.speed;
+
+    if (world.isWalkable(newX + this.width / 2, this.y + this.height / 2)) {
+      this.x = newX;
+    }
+    if (world.isWalkable(this.x + this.width / 2, newY + this.height / 2)) {
+      this.y = newY;
+    }
+
+    this.hunger = Math.max(0, this.hunger - HUNGER_DECAY_RATE);
+    this.thirst = Math.max(0, this.thirst - THIRST_DECAY_RATE);
+
+    if (this.hunger <= 0) this.hp -= 0.05;
+    if (this.thirst <= 0) this.hp -= 0.08;
+
+    if (this.hp <= 0) {
+      this.hp = 0;
+      this.alive = false;
+    }
+
+    if (this.actionCooldown > 0) this.actionCooldown--;
+  }
+
+  draw(ctx, camera) {
+    if (!this.alive) return;
+    
+    const spriteName = this.playerId === 1 ? 'robinson' : 'friday';
+    const sprite = this.renderer.get(spriteName);
+    const [sx, sy] = camera.apply(this.x, this.y);
+    
+    ctx.drawImage(sprite, sx, sy);
+  }
+}
+
+// 背包系统
+class Inventory {
+  constructor(slots) {
+    this.slots = Array(slots).fill(null);
+  }
+
+  addItem(itemId, count) {
+    // 先尝试堆叠
+    for (let i = 0; i < this.slots.length; i++) {
+      if (this.slots[i] && this.slots[i][0] === itemId) {
+        const info = ITEMS_INFO[itemId];
+        if (info && this.slots[i][1] + count <= info[2]) {
+          this.slots[i][1] += count;
+          return count;
+        }
+      }
+    }
+    
+    // 找空位
+    for (let i = 0; i < this.slots.length; i++) {
+      if (!this.slots[i]) {
+        const info = ITEMS_INFO[itemId];
+        const addCount = info ? Math.min(count, info[2]) : count;
+        this.slots[i] = [itemId, addCount];
+        return addCount;
+      }
+    }
+    
+    return 0;
+  }
+
+  removeItem(itemId, count) {
+    for (let i = 0; i < this.slots.length; i++) {
+      if (this.slots[i] && this.slots[i][0] === itemId) {
+        if (this.slots[i][1] >= count) {
+          this.slots[i][1] -= count;
+          if (this.slots[i][1] === 0) this.slots[i] = null;
+          return count;
+        }
+      }
+    }
+    return 0;
+  }
+
+  countItem(itemId) {
+    let count = 0;
+    for (const slot of this.slots) {
+      if (slot && slot[0] === itemId) count += slot[1];
+    }
+    return count;
+  }
+
+  getDisplayList() {
+    return this.slots.filter(s => s).map(([itemId, count]) => ({
+      itemId,
+      count,
+      name: ITEMS_INFO[itemId][0]
+    }));
+  }
+
+  getSlot(index) {
+    return this.slots[index];
+  }
+}
+
+// 合成系统
+class CraftingSystem {
+  getAvailableRecipes(player) {
+    return Object.entries(RECIPES).map(([itemId, materials]) => {
+      const info = ITEMS_INFO[itemId];
+      const canCraft = Object.entries(materials).every(([matId, needed]) => 
+        player.inventory.countItem(matId) >= needed
+      );
+      
+      return {
+        itemId,
+        name: info[0],
+        canCraft,
+        materials: Object.entries(materials).map(([matId, needed]) => [
+          ITEMS_INFO[matId][0],
+          player.inventory.countItem(matId),
+          needed
+        ])
+      };
+    });
+  }
+
+  craft(player, itemId) {
+    const recipe = RECIPES[itemId];
+    if (!recipe) return [false, '无法合成'];
+
+    const canCraft = Object.entries(recipe).every(([matId, needed]) => 
+      player.inventory.countItem(matId) >= needed
+    );
+
+    if (!canCraft) return [false, '材料不足'];
+
+    Object.entries(recipe).forEach(([matId, needed]) => {
+      player.inventory.removeItem(matId, needed);
+    });
+
+    player.inventory.addItem(itemId, 1);
+    return [true, `合成了${ITEMS_INFO[itemId][0]}`];
+  }
+}
+
+// 建筑系统
+class BuildingSystem {
+  constructor(renderer) {
+    this.renderer = renderer;
+    this.buildings = [];
+    this.placing = false;
+    this.placingType = null;
+  }
+
+  startPlacing(buildType) {
+    this.placing = true;
+    this.placingType = buildType;
+    return true;
+  }
+
+  cancelPlacing() {
+    this.placing = false;
+    this.placingType = null;
+  }
+
+  place(x, y, player, world) {
+    if (!this.placing || !this.placingType) return [false, '没有放置中的建筑'];
+    
+    this.buildings.push({
+      type: this.placingType,
+      x: x - TILE_SIZE,
+      y: y - TILE_SIZE
+    });
+
+    player.inventory.removeItem(this.placingType, 1);
+    const msg = `放置了${ITEMS_INFO[this.placingType][0]}`;
+    this.placing = false;
+    this.placingType = null;
+    return [true, msg];
+  }
+
+  update() {
+    // 建筑更新逻辑
+  }
+
+  draw(ctx, camera) {
+    for (const building of this.buildings) {
+      const [sx, sy] = camera.apply(building.x, building.y);
+      const spriteName = `${building.type}_build` || building.type;
+      const sprite = this.renderer.get(spriteName);
+      if (sprite) {
+        ctx.drawImage(sprite, sx, sy);
+      }
+    }
+  }
+}
+
+// 资源系统
+class Resource {
+  constructor(type, x, y, renderer) {
+    this.type = type;
+    this.x = x;
+    this.y = y;
+    this.renderer = renderer;
+    this.alive = true;
+  }
+
+  update(world) {
+    // 资源更新
+  }
+
+  draw(ctx, camera) {
+    if (!this.alive) return;
+    const [sx, sy] = camera.apply(this.x, this.y);
+    const sprite = this.renderer.get(this.type);
+    ctx.drawImage(sprite, sx, sy);
+  }
+}
+
+// 敌人系统
+class EnemyManager {
+  constructor(renderer, world) {
+    this.renderer = renderer;
+    this.enemies = [];
+  }
+
+  update(players, gameDay) {
+    // 敌人AI
+  }
+
+  draw(ctx, camera) {
+    for (const enemy of this.enemies) {
+      const [sx, sy] = camera.apply(enemy.x, enemy.y);
+      ctx.fillStyle = 'red';
+      ctx.fillRect(sx, sy, TILE_SIZE, TILE_SIZE);
+    }
+  }
+}
+
+// 天气系统
+class WeatherSystem {
+  constructor() {
+    this.current = WEATHER_SUNNY;
+    this.timer = 0;
+    this.duration = 1200;
+  }
+
+  update(players, buildingSystem) {
+    this.timer++;
+    if (this.timer >= this.duration) {
+      this.timer = 0;
+      if (this.current === WEATHER_SUNNY) {
+        this.current = WEATHER_CLOUDY;
+      } else if (this.current === WEATHER_CLOUDY) {
+        this.current = Math.random() < 0.5 ? WEATHER_STORM : WEATHER_SUNNY;
+      } else {
+        this.current = WEATHER_CLOUDY;
+      }
+    }
+  }
+
+  getDisplayName() {
+    return {
+      [WEATHER_SUNNY]: '晴天',
+      [WEATHER_CLOUDY]: '阴天',
+      [WEATHER_STORM]: '暴风雨'
+    }[this.current];
+  }
+
+  draw(ctx) {
+    if (this.current === WEATHER_CLOUDY) {
+      ctx.fillStyle = 'rgba(180, 200, 220, 0.2)';
+      ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    } else if (this.current === WEATHER_STORM) {
+      ctx.fillStyle = 'rgba(60, 80, 120, 0.3)';
+      ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    }
+  }
+}
+
+// 事件系统
+class EventSystem {
+  constructor() {
+    this.message = '';
+    this.messageTimer = 0;
+  }
+
+  update(gameDay, weather, enemyManager, players) {
+    if (this.messageTimer > 0) {
+      this.messageTimer--;
+      if (this.messageTimer <= 0) this.message = '';
+    }
+  }
+
+  showMessage(msg) {
+    this.message = msg;
+    this.messageTimer = 240;
+  }
+
+  draw(ctx, font) {
+    if (!this.message || this.messageTimer <= 0) return;
+    
+    const alpha = Math.min(240, this.messageTimer * 5);
+    ctx.font = 'bold 16px Arial';
+    const metrics = ctx.measureText(this.message);
+    const textWidth = metrics.width;
+    
+    const bgW = textWidth + 50;
+    const bgH = 30;
+    const x = CANVAS_WIDTH / 2 - bgW / 2;
+    const y = 40;
+    
+    ctx.fillStyle = `rgba(255, 250, 245, ${alpha / 255 * 0.9})`;
+    ctx.fillRect(x, y, bgW, bgH);
+    
+    ctx.strokeStyle = `rgba(${PINK.join(',')}, ${alpha / 255 * 0.8})`;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x, y, bgW, bgH);
+    
+    ctx.fillStyle = `rgb(${ROSE.join(',')})`;
+    ctx.textAlign = 'center';
+    ctx.fillText(this.message, CANVAS_WIDTH / 2, y + 20);
+  }
+}
+
+// UI系统
+class UI {
+  constructor(renderer) {
+    this.renderer = renderer;
+    this.hintMessage = '';
+    this.hintTimer = 0;
+    this.showInventory = false;
+    this.showCrafting = false;
+  }
+
+  showHint(msg) {
+    this.hintMessage = msg;
+    this.hintTimer = 180;
+  }
+
+  drawHUD(ctx, players, weather, gameDay) {
+    if (!players || players.length === 0) return;
+
+    for (let i = 0; i < players.length; i++) {
+      const player = players[i];
+      if (!player.alive) continue;
+
+      const baseX = 8;
+      const baseY = 8 + i * 100;
+
+      // 面板背景
+      ctx.fillStyle = `rgba(255, 250, 245, 0.9)`;
+      ctx.fillRect(baseX, baseY, 220, 88);
+      ctx.strokeStyle = `rgb(${PINK.join(',')})`;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(baseX, baseY, 220, 88);
+
+      // 玩家名
+      ctx.fillStyle = `rgb(${ROSE.join(',')})`;
+      ctx.font = 'bold 16px Arial';
+      ctx.fillText(player.name, baseX + 8, baseY + 18);
+
+      // 属性条
+      this.drawBar(ctx, baseX + 8, baseY + 28, 200, 16, player.hp, PLAYER_MAX_HP, CORAL, '❤ HP');
+      this.drawBar(ctx, baseX + 8, baseY + 48, 200, 16, player.hunger, PLAYER_MAX_HUNGER, ORANGE, '🍖 饥饿');
+      this.drawBar(ctx, baseX + 8, baseY + 68, 200, 16, player.thirst, PLAYER_MAX_THIRST, SKY, '💧 口渴');
+    }
+
+    // 天气和天数
+    ctx.fillStyle = `rgba(255, 250, 245, 0.9)`;
+    ctx.fillRect(CANVAS_WIDTH - 160, 8, 150, 30);
+    ctx.strokeStyle = `rgb(${PINK.join(',')})`;
+    ctx.strokeRect(CANVAS_WIDTH - 160, 8, 150, 30);
+
+    ctx.fillStyle = `rgb(${GOLD.join(',')})`;
+    ctx.font = 'bold 14px Arial';
+    ctx.fillText(`${weather.getDisplayName()} DAY ${gameDay + 1}`, CANVAS_WIDTH - 150, 28);
+
+    // 提示信息
+    if (this.hintTimer > 0) {
+      this.hintTimer--;
+      const alpha = Math.min(240, this.hintTimer * 5);
+      
+      ctx.font = 'bold 16px Arial';
+      const metrics = ctx.measureText(this.hintMessage);
+      const bgW = metrics.width + 40;
+      const bgH = 30;
+      const x = CANVAS_WIDTH / 2 - bgW / 2;
+      const y = CANVAS_HEIGHT - 120;
+      
+      ctx.fillStyle = `rgba(255, 250, 245, ${alpha / 255 * 0.9})`;
+      ctx.fillRect(x, y, bgW, bgH);
+      ctx.strokeStyle = `rgba(${PINK.join(',')}, ${alpha / 255 * 0.8})`;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x, y, bgW, bgH);
+      
+      ctx.fillStyle = `rgb(${ROSE.join(',')})`;
+      ctx.textAlign = 'center';
+      ctx.fillText(this.hintMessage, CANVAS_WIDTH / 2, y + 20);
+      ctx.textAlign = 'left';
+    }
+  }
+
+  drawBar(ctx, x, y, w, h, value, maxVal, color, label) {
+    const ratio = Math.max(0, Math.min(1, value / maxVal));
+    const fillW = w * ratio;
+
+    ctx.fillStyle = 'rgba(235, 230, 240, 0.8)';
+    ctx.fillRect(x, y, w, h);
+
+    ctx.fillStyle = `rgb(${color.join(',')})`;
+    ctx.fillRect(x, y, fillW, h);
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+    ctx.fillRect(x, y, fillW, h / 3);
+
+    ctx.strokeStyle = 'rgba(210, 200, 215, 0.8)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x, y, w, h);
+
+    ctx.fillStyle = `rgb(${[80, 60, 90].join(',')})`;
+    ctx.font = '11px Arial';
+    ctx.fillText(`${label} ${Math.floor(value)}/${maxVal}`, x + 3, y + 12);
+  }
+}
+
+// 游戏主循环 - 简化完整版
+
+class Game {
+  constructor() {
+    this.canvas = document.getElementById('gameCanvas');
+    this.ctx = this.canvas.getContext('2d');
+    this.state = STATE_MENU;
+    this.tick = 0;
+    this.lastTime = 0;
+    this.selected = 0;
+    
+    this.setupCanvas();
+    this.init();
+    this.startGameLoop();
+  }
+
+  setupCanvas() {
+    const dpr = window.devicePixelRatio || 1;
+    this.canvas.width = CANVAS_WIDTH * dpr;
+    this.canvas.height = CANVAS_HEIGHT * dpr;
+    this.canvas.style.width = CANVAS_WIDTH + 'px';
+    this.canvas.style.height = CANVAS_HEIGHT + 'px';
+    this.ctx.scale(dpr, dpr);
+  }
+
+  init() {
+    this.input = new Input(this.canvas);
+    this.renderer = new SpriteRenderer();
+  }
+
+  startGameLoop() {
+    const loop = (timestamp) => {
+      const dt = timestamp - this.lastTime;
+      this.lastTime = timestamp;
+      
+      this.update();
+      this.draw();
+      
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  }
+
+  update() {
+    this.tick++;
+    
+    if (this.state === STATE_PLAYING) {
+      // 简化更新逻辑
+      if (this.input.actionKeys.pause) {
+        this.state = STATE_PAUSED;
+      }
+    } else if (this.state === STATE_PAUSED) {
+      if (this.input.actionKeys.pause) {
+        this.state = STATE_PLAYING;
+      }
+    } else if (this.state === STATE_MENU) {
+      // 菜单选择
+      if (this.input.actionKeys.interact) {
+        if (this.selected === 0 || this.selected === 1) {
+          this.startGame(this.selected === 1);
+        }
+      }
+    }
+  }
+
+  startGame(twoPlayer = false) {
+    this.twoPlayer = twoPlayer;
+    this.state = STATE_PLAYING;
+    // 初始化游戏世界等
+  }
+
+  draw() {
+    this.ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    
+    if (this.state === STATE_MENU) {
+      this.drawMenu();
+    } else if (this.state === STATE_PLAYING || this.state === STATE_PAUSED) {
+      // 绘制游戏画面
+      this.ctx.fillStyle = '#87CEEB';
+      this.ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+      
+      // 绘制虚拟控制器
+      this.input.drawVirtualControls(this.ctx);
+      
+      if (this.state === STATE_PAUSED) {
+        this.drawPauseScreen();
+      }
+    }
+  }
+
+  drawMenu() {
+    // 渐变背景
+    const gradient = this.ctx.createLinearGradient(0, 0, 0, CANVAS_HEIGHT);
+    gradient.addColorStop(0, `rgb(${SKY.join(',')})`);
+    gradient.addColorStop(1, `rgb(${PEACH.join(',')})`);
+    this.ctx.fillStyle = gradient;
+    this.ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    
+    // 云朵
+    for (let i = 0; i < 5; i++) {
+      const cx = 50 + i * 100 + Math.sin(this.tick * 0.01 + i) * 10;
+      const cy = 80 + i * 15;
+      this.drawCloud(cx, cy);
+    }
+    
+    // 标题
+    this.ctx.fillStyle = `rgb(${ROSE.join(',')})`;
+    this.ctx.font = 'bold 36px Arial';
+    this.ctx.textAlign = 'center';
+    this.ctx.fillText('鲁滨逊荒野求生', CANVAS_WIDTH / 2, 180);
+    
+    this.ctx.fillStyle = `rgb(${LAVENDER.join(',')})`;
+    this.ctx.font = '16px Arial';
+    this.ctx.fillText('—— 二次元像素风 ——', CANVAS_WIDTH / 2, 215);
+    
+    // 菜单选项
+    const options = ['单人模式', '双人模式', '退出游戏'];
+    for (let i = 0; i < options.length; i++) {
+      const y = 280 + i * 60;
+      const isSelected = i === this.selected;
+      
+      if (isSelected) {
+        this.ctx.fillStyle = `rgba(${PINK.join(',')}, 0.6)`;
+        this.ctx.fillRect(CANVAS_WIDTH / 2 - 120, y - 20, 240, 40);
+        this.ctx.fillStyle = `rgb(${ROSE.join(',')})`;
+      } else {
+        this.ctx.fillStyle = `rgb(${DARK_GREY.join(',')})`;
+      }
+      
+      this.ctx.font = 'bold 20px Arial';
+      this.ctx.fillText(options[i], CANVAS_WIDTH / 2, y + 5);
+    }
+    
+    // 操作提示
+    this.ctx.fillStyle = `rgb(${LAVENDER.join(',')})`;
+    this.ctx.font = '12px Arial';
+    this.ctx.fillText('点击按钮选择模式', CANVAS_WIDTH / 2, CANVAS_HEIGHT - 30);
+  }
+
+  drawCloud(x, y) {
+    this.ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+    this.ctx.beginPath();
+    this.ctx.arc(x, y, 15, 0, Math.PI * 2);
+    this.ctx.arc(x + 15, y - 5, 18, 0, Math.PI * 2);
+    this.ctx.arc(x + 30, y, 15, 0, Math.PI * 2);
+    this.ctx.fill();
+  }
+
+  drawPauseScreen() {
+    this.ctx.fillStyle = 'rgba(255, 245, 240, 0.7)';
+    this.ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    
+    this.ctx.fillStyle = `rgb(${ROSE.join(',')})`;
+    this.ctx.font = 'bold 28px Arial';
+    this.ctx.textAlign = 'center';
+    this.ctx.fillText('✨ 暂停中 ✨', CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2);
+    
+    this.ctx.fillStyle = `rgb(${LAVENDER.join(',')})`;
+    this.ctx.font = '14px Arial';
+    this.ctx.fillText('点击 ⏸ 继续', CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 + 30);
+  }
+}
+
+// 启动游戏
+window.addEventListener('load', () => {
+  new Game();
+});
+
+
+  </script>
+</body>
+</html>
